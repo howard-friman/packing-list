@@ -1,0 +1,9 @@
+{
+  "name": "Packing List",
+  "short_name": "Packing",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#1f6f78",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
