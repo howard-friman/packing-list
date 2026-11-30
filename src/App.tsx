@@ -37,8 +37,12 @@ export function App() {
   const [trip, setTrip] = useState<TripState>(() => loadTrip() ?? freshTrip(config));
   const [tab, setTab] = useState<Tab>(() => (loadTrip() ? 'list' : 'trip'));
 
-  useEffect(() => saveTrip(trip), [trip]);
-  useEffect(() => window.scrollTo(0, 0), [tab]);
+  useEffect(() => {
+    saveTrip(trip);
+  }, [trip]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
 
   const result = useMemo(() => buildTrip(config, trip.answers), [config, trip.answers]);
 

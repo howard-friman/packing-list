@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ConfirmButton } from './ConfirmButton';
 import { ConfigError } from '../engine/config';
 
 interface Props {
@@ -55,17 +56,16 @@ export function ConfigEditor({ yaml, isDefault, onApply }: Props) {
           Download
         </button>
         {!isDefault && (
-          <button
+          <ConfirmButton
             className="ghost"
-            onClick={() => {
-              if (confirm('Throw away your edits and go back to the bundled config?')) {
-                onApply(null);
-                location.reload();
-              }
+            confirmLabel="Tap again to discard edits"
+            onConfirm={() => {
+              onApply(null);
+              location.reload();
             }}
           >
             Reset to default
-          </button>
+          </ConfirmButton>
         )}
       </div>
     </section>

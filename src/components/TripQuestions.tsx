@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ConfirmButton } from './ConfirmButton';
 import type { Config } from '../engine/config';
 import { presetAnswers, type Answers, type TripResult } from '../engine/engine';
 import { loadPresets, savePresets, type SavedPreset, type TripState } from '../storage';
@@ -18,6 +19,7 @@ const hasProgress = (t: TripState) => t.checked.length > 0 || t.removed.length >
 
 export function TripQuestions({ config, result, trip, onChange, onReplace, onNewTrip, onDone }: Props) {
   const [saved, setSaved] = useState<SavedPreset[]>(loadPresets);
+  const [naming, setNaming] = useState<string | null>(null);
   const answers = trip.answers;
 
   const toggle = (qid: string, tag: string, multi: boolean) => {
@@ -27,20 +29,19 @@ export function TripQuestions({ config, result, trip, onChange, onReplace, onNew
   };
 
   const usePreset = (p: { name: string; answers: Answers; added?: string[]; custom?: SavedPreset['custom'] }) => {
-    if (hasProgress(trip) && !confirm(`Start a new trip from "${p.name}"? This clears your ticks.`)) return;
     onReplace({ answers: presetAnswers(config, p), checked: [], removed: [], added: p.added ?? [], custom: p.custom ?? [] });
   };
 
-  const saveCurrent = () => {
-    const name = prompt('Name this preset (e.g. Cornwall surf weekend)')?.trim();
+  const saveCurrent = (raw: string) => {
+    const name = raw.trim();
     if (!name) return;
+    setNaming(null);
     const next = [...saved.filter((p) => p.name !== name), { name, answers: trip.answers, added: trip.added, custom: trip.custom }];
     setSaved(next);
     savePresets(next);
   };
 
   const deletePreset = (name: string) => {
-    if (!confirm(`Delete preset "${name}"?`)) return;
     const next = saved.filter((p) => p.name !== name);
     setSaved(next);
     savePresets(next);
@@ -56,13 +57,13 @@ export function TripQuestions({ config, result, trip, onChange, onReplace, onNew
           <div className="chips">
             {presets.map((p) => (
               <span key={`${p.local}-${p.name}`} className="preset">
-                <button type="button" className="chip" onClick={() => usePreset(p)}>
+                <ConfirmButton className="chip" needsConfirm={hasProgress(trip)} confirmLabel="Tap again: clears ticks" onConfirm={() => usePreset(p)}>
                   {p.name}
-                </button>
+                </ConfirmButton>
                 {p.local && (
-                  <button type="button" className="preset-x" aria-label={`Delete preset ${p.name}`} onClick={() => deletePreset(p.name)}>
+                  <ConfirmButton className="preset-x" aria-label={`Delete preset ${p.name}`} confirmLabel="Delete?" onConfirm={() => deletePreset(p.name)}>
                     ×
-                  </button>
+                  </ConfirmButton>
                 )}
               </span>
             ))}
@@ -93,18 +94,28 @@ export function TripQuestions({ config, result, trip, onChange, onReplace, onNew
         <button className="primary" onClick={onDone}>
           See list · {result.items.length} items
         </button>
-        <button className="ghost" onClick={saveCurrent}>
+        <button className="ghost" onClick={() => setNaming(naming === null ? '' : null)}>
           Save as preset
         </button>
-        <button
-          className="ghost"
-          onClick={() => {
-            if (!hasProgress(trip) || confirm('Start a new trip? This clears your ticks and changes.')) onNewTrip();
+        <ConfirmButton className="ghost" needsConfirm={hasProgress(trip)} confirmLabel="Tap again to clear" onConfirm={onNewTrip}>
+          New trip
+        </ConfirmButton>
+      </div>
+      {naming !== null && (
+        <form
+          className="add-custom"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveCurrent(naming);
           }}
         >
-          New trip
-        </button>
-      </div>
+          <input id="preset-name" autoFocus placeholder="Preset name, e.g. Cornwall surf weekend" value={naming} onChange={(e) => setNaming(e.target.value)} />
+          <button type="submit">Save</button>
+          <button type="button" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+        </form>
+      )}
     </section>
   );
 }
