@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ConfigError, loadConfig } from './config';
-import { buildTrip, computeQty, defaultAnswers, seasonForDate, type Answers } from './engine';
+import { buildTrip, computeQty, defaultAnswers, presetAnswers, seasonForDate, type Answers } from './engine';
 
 const config = loadConfig(readFileSync(new URL('../../config/packing.yaml', import.meta.url), 'utf8'));
 
@@ -60,13 +60,74 @@ describe('the real config', () => {
 
   it('explains why an item is included', () => {
     const r = buildTrip(config, { duration: ['weekend'], season: ['winter'], activities: ['surfing'] });
-    expect(r.items.find((e) => e.item.name === 'Wetsuit hood')?.reasons).toEqual(['Surfing', 'Cold sea (from Winter)']);
+    expect(r.items.find((e) => e.item.name === 'Wetsuit hood')?.reasons).toEqual(['Surfing', 'Cold water (from Winter)']);
   });
 
   it('keeps optional items separate', () => {
     const r = buildTrip(config, { duration: ['weekend'] });
     expect(r.optional.map((e) => e.item.name)).toContain('Book');
     expect(r.items.map((e) => e.item.name)).not.toContain('Book');
+  });
+});
+
+describe('people', () => {
+  const entry = (a: Answers, name: string) => buildTrip(config, a).items.find((e) => e.item.name === name);
+
+  it('packs personal items for each person and shared items once', () => {
+    const both = { people: ['howard', 'charlotte'], duration: ['weekend'] };
+    expect(entry(both, 'Toothbrush')?.people).toEqual(['howard', 'charlotte']);
+    expect(entry(both, 'Toothpaste')?.people).toBeUndefined();
+    expect(entry({ ...both, people: ['charlotte'] }, 'Toothbrush')?.people).toEqual(['charlotte']);
+  });
+
+  it('treats nobody picked as everybody', () => {
+    expect(entry({ people: [], duration: ['weekend'] }, 'Toothbrush')?.people).toEqual(['howard', 'charlotte']);
+  });
+
+  it('lets a rule name a person', () => {
+    const cfg = loadConfig(`
+categories: [{ id: c, name: C }]
+questions:
+  - { id: people, prompt: Who, type: multi, people: true, options: [{ tag: a, label: A }, { tag: b, label: B }] }
+items:
+  - { name: Thing, category: c, each: true, when: b }
+`);
+    expect(buildTrip(cfg, { people: ['a', 'b'] }).items[0].people).toEqual(['b']);
+    expect(buildTrip(cfg, { people: ['a'] }).items).toHaveLength(0);
+  });
+});
+
+describe('multi-select answers', () => {
+  it('combines seasons for a mixed trip', () => {
+    const n = names({ duration: ['fortnight'], season: ['summer', 'winter'] });
+    expect(n.has('Warm coat')).toBe(true);
+    expect(n.has('Sun hat / cap')).toBe(true);
+  });
+
+  it('combines accommodation', () => {
+    const n = names({ duration: ['week'], accommodation: ['tent', 'airbnb'] });
+    expect(n.has('Sleeping bag')).toBe(true);
+    expect(n.has('Spices & oil')).toBe(true);
+  });
+
+  it('makes skiing cold even in summer', () => {
+    expect(names({ duration: ['week'], season: ['summer'], activities: ['skiing'] }).has('Warm coat')).toBe(true);
+  });
+
+  it('treats parkrun as running', () => {
+    const n = names({ activities: ['parkrun'] });
+    expect(n.has('Running trainers')).toBe(true);
+    expect(n.has('parkrun barcode')).toBe(true);
+  });
+});
+
+describe('presets', () => {
+  it('loads presets from the config and layers them on defaults', () => {
+    const p = config.presets.find((x) => x.name === 'Surf weekend in the van')!;
+    const a = presetAnswers(config, p, new Date(2026, 0, 1));
+    expect(a.activities).toEqual(['surfing']);
+    expect(a.season).toEqual(['winter']);
+    expect(names(a).has('Wetsuit hood')).toBe(true);
   });
 });
 
@@ -86,7 +147,7 @@ describe('helpers', () => {
   });
 
   it('fills defaults', () => {
-    expect(defaultAnswers(config, new Date(2026, 0, 5))).toEqual({ duration: ['weekend'], season: ['winter'], destination: ['uk'] });
+    expect(defaultAnswers(config, new Date(2026, 0, 5))).toEqual({ people: ['howard', 'charlotte'], duration: ['weekend'], season: ['winter'], destination: ['uk'] });
   });
 });
 

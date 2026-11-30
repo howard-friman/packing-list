@@ -122,3 +122,21 @@ button { cursor: pointer; }
 }
 .problems { color: var(--danger); font-size: 14px; padding-left: 20px; }
 code { font-size: 0.9em; }
+
+/* People */
+.segmented { display: inline-flex; margin-top: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; max-width: 100%; overflow-x: auto; }
+.seg { border: 0; background: none; padding: 6px 12px; border-radius: 7px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.seg.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.row .who { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+.people-ticks { display: flex; gap: 6px; flex: none; }
+.tick { border: 1px solid var(--line); background: var(--bg); border-radius: 999px; padding: 4px 9px; font-size: 13px; color: var(--muted); }
+.tick.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+@media (max-width: 420px) {
+  .row { flex-wrap: wrap; }
+  .people-ticks { order: 3; flex-basis: 100%; padding: 0 12px 10px 44px; margin-top: -4px; }
+}
+
+/* Presets */
+.preset { display: inline-flex; align-items: center; }
+.preset .chip { border-style: dashed; }
+.preset-x { border: 0; background: none; color: var(--muted); padding: 4px 6px; font-size: 16px; }

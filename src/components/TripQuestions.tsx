@@ -1,22 +1,75 @@
-import type { Answers, TripResult } from '../engine/engine';
+import { useState } from 'react';
+import type { Config } from '../engine/config';
+import { presetAnswers, type Answers, type TripResult } from '../engine/engine';
+import { loadPresets, savePresets, type SavedPreset, type TripState } from '../storage';
 
 interface Props {
+  config: Config;
   result: TripResult;
-  answers: Answers;
+  trip: TripState;
   onChange: (a: Answers) => void;
-  onDone: () => void;
+  /** Replace the whole trip (used by presets and "New trip"). */
+  onReplace: (t: TripState) => void;
   onNewTrip: () => void;
+  onDone: () => void;
 }
 
-export function TripQuestions({ result, answers, onChange, onDone, onNewTrip }: Props) {
+const hasProgress = (t: TripState) => t.checked.length > 0 || t.removed.length > 0 || t.custom.length > 0;
+
+export function TripQuestions({ config, result, trip, onChange, onReplace, onNewTrip, onDone }: Props) {
+  const [saved, setSaved] = useState<SavedPreset[]>(loadPresets);
+  const answers = trip.answers;
+
   const toggle = (qid: string, tag: string, multi: boolean) => {
     const current = answers[qid] ?? [];
     const next = multi ? (current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag]) : current.includes(tag) ? [] : [tag];
     onChange({ ...answers, [qid]: next });
   };
 
+  const usePreset = (p: { name: string; answers: Answers; added?: string[]; custom?: SavedPreset['custom'] }) => {
+    if (hasProgress(trip) && !confirm(`Start a new trip from "${p.name}"? This clears your ticks.`)) return;
+    onReplace({ answers: presetAnswers(config, p), checked: [], removed: [], added: p.added ?? [], custom: p.custom ?? [] });
+  };
+
+  const saveCurrent = () => {
+    const name = prompt('Name this preset (e.g. Cornwall surf weekend)')?.trim();
+    if (!name) return;
+    const next = [...saved.filter((p) => p.name !== name), { name, answers: trip.answers, added: trip.added, custom: trip.custom }];
+    setSaved(next);
+    savePresets(next);
+  };
+
+  const deletePreset = (name: string) => {
+    if (!confirm(`Delete preset "${name}"?`)) return;
+    const next = saved.filter((p) => p.name !== name);
+    setSaved(next);
+    savePresets(next);
+  };
+
+  const presets = [...config.presets.map((p) => ({ ...p, local: false })), ...saved.map((p) => ({ ...p, local: true }))];
+
   return (
     <section className="questions">
+      {presets.length > 0 && (
+        <fieldset className="question presets">
+          <legend>Start from a preset</legend>
+          <div className="chips">
+            {presets.map((p) => (
+              <span key={`${p.local}-${p.name}`} className="preset">
+                <button type="button" className="chip" onClick={() => usePreset(p)}>
+                  {p.name}
+                </button>
+                {p.local && (
+                  <button type="button" className="preset-x" aria-label={`Delete preset ${p.name}`} onClick={() => deletePreset(p.name)}>
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       {result.visibleQuestions.map((q) => (
         <fieldset key={q.id} className="question">
           <legend>
@@ -40,10 +93,13 @@ export function TripQuestions({ result, answers, onChange, onDone, onNewTrip }: 
         <button className="primary" onClick={onDone}>
           See list · {result.items.length} items
         </button>
+        <button className="ghost" onClick={saveCurrent}>
+          Save as preset
+        </button>
         <button
           className="ghost"
           onClick={() => {
-            if (confirm('Start a new trip? This clears your ticks and changes.')) onNewTrip();
+            if (!hasProgress(trip) || confirm('Start a new trip? This clears your ticks and changes.')) onNewTrip();
           }}
         >
           New trip

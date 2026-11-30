@@ -43,3 +43,20 @@ export const loadTrip = () => read<TripState>(TRIP_KEY);
 export const saveTrip = (t: TripState) => write(TRIP_KEY, t);
 export const loadConfigOverride = () => read<string>(CONFIG_KEY);
 export const saveConfigOverride = (yaml: string | null) => write(CONFIG_KEY, yaml);
+
+const VIEW_KEY = 'packing:view:v1';
+/** Whose list this device shows ("all" or a person's tag). */
+export const loadView = () => read<string>(VIEW_KEY);
+export const saveView = (v: string) => write(VIEW_KEY, v);
+
+export interface SavedPreset {
+  name: string;
+  answers: Answers;
+  /** Optional items you usually add on this kind of trip. */
+  added: string[];
+  custom: CustomItem[];
+}
+
+const PRESETS_KEY = 'packing:presets:v1';
+export const loadPresets = () => read<SavedPreset[]>(PRESETS_KEY) ?? [];
+export const savePresets = (p: SavedPreset[]) => write(PRESETS_KEY, p);

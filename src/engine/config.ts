@@ -23,6 +23,8 @@ export interface RawConfig {
     hint?: string;
     type: 'single' | 'multi';
     askIf?: string;
+    /** This question picks who's coming; its option tags are people. */
+    people?: boolean;
     /** A tag, a list of tags, or "season-from-date". */
     default?: string | string[];
     options: { tag: string; label: string; nights?: number }[];
@@ -33,9 +35,12 @@ export interface RawConfig {
     when?: string;
     qty?: number | RawQty;
     optional?: boolean;
+    /** Personal item: one per person coming. */
+    each?: boolean;
     note?: string;
   }[];
   tasks?: { name: string; when?: string; note?: string }[];
+  presets?: { name: string; answers: Record<string, string[] | string> }[];
 }
 
 /* ---------- Compiled shape used by the engine ---------- */
@@ -58,6 +63,7 @@ export interface Question {
   hint?: string;
   type: 'single' | 'multi';
   askIf: Rule;
+  people: boolean;
   default?: string | string[];
   options: QuestionOption[];
 }
@@ -70,8 +76,19 @@ export interface Item {
   whenText: string;
   qty?: RawQty;
   optional: boolean;
+  each: boolean;
   note?: string;
   isTask: boolean;
+}
+
+export interface Person {
+  tag: string;
+  name: string;
+}
+
+export interface Preset {
+  name: string;
+  answers: Record<string, string[]>;
 }
 
 export interface Config {
@@ -81,6 +98,9 @@ export interface Config {
   labels: Map<string, string>;
   questions: Question[];
   items: Item[];
+  /** Options of the `people: true` question, if there is one. */
+  people: Person[];
+  presets: Preset[];
 }
 
 export const TASK_CATEGORY = 'before-you-leave';
@@ -176,6 +196,7 @@ export function compileConfig(raw: RawConfig): Config {
       hint: q.hint,
       type: q.type,
       askIf: compile(q.askIf, `Question "${q.id}" askIf`),
+      people: !!q.people,
       default: q.default,
       options: q.options ?? [],
     };
@@ -204,6 +225,7 @@ export function compileConfig(raw: RawConfig): Config {
       whenText: it.when ?? 'always',
       qty: typeof it.qty === 'number' ? { base: it.qty } : it.qty,
       optional: !!it.optional,
+      each: !!it.each,
       note: it.note,
       isTask: false,
     });
@@ -216,13 +238,33 @@ export function compileConfig(raw: RawConfig): Config {
       when: compile(t.when, `Task "${t.name}"`),
       whenText: t.when ?? 'always',
       optional: false,
+      each: false,
       note: t.note,
       isTask: true,
     });
   }
 
+  const peopleQuestions = questions.filter((q) => q.people);
+  if (peopleQuestions.length > 1) problems.push('Only one question can have `people: true`');
+  if (peopleQuestions[0]?.askIf.kind !== undefined && peopleQuestions[0].askIf.kind !== 'always') {
+    problems.push(`Question "${peopleQuestions[0].id}": the people question can't have askIf`);
+  }
+  const people: Person[] = (peopleQuestions[0]?.options ?? []).map((o) => ({ tag: o.tag, name: o.label }));
+
+  const presets: Preset[] = (raw.presets ?? []).map((p) => {
+    const answers: Record<string, string[]> = {};
+    for (const [qid, value] of Object.entries(p.answers ?? {})) {
+      const q = questions.find((x) => x.id === qid);
+      const tags = Array.isArray(value) ? value : [value];
+      if (!q) problems.push(`Preset "${p.name}": unknown question "${qid}"`);
+      else for (const t of tags) if (!q.options.some((o) => o.tag === t)) problems.push(`Preset "${p.name}": "${t}" is not an option of "${qid}"`);
+      answers[qid] = tags;
+    }
+    return { name: p.name, answers };
+  });
+
   if (problems.length) throw new ConfigError(problems);
-  return { categories, implies, labels, questions, items };
+  return { categories, implies, labels, questions, items, people, presets };
 }
 
 function findCycle(graph: Map<string, string[]>): string[] | null {

@@ -11,16 +11,20 @@
 #   surfing                 tag is on
 #   surfing & cold-water    both on
 #   sunny | beach           either on
-#   overnight & !hotel      overnight on, hotel off
+#   "!hotel & overnight"    hotel off, overnight on (quote a rule that STARTS with !)
 #   (a | b) & c             brackets work as you'd expect
 #   (leave `when` out)      always packed
 #
-# `qty:` (optional) scales with trip length. nights comes from the duration answer.
+# `each: true`  a personal item: one per person coming (toothbrush, socks, wetsuit…).
+#               Without it an item is shared (toothpaste, stove, first aid…).
+#               People are tags too, so `when: overnight & charlotte` packs it for Charlotte only.
+#
+# `qty:` (optional) scales with trip length (per person for `each` items).
 #   qty: 2                                  fixed
 #   qty: { perNight: 1, base: 2, max: 10 }  base + perNight*nights, capped
 #   qty: { perDay: 1, max: 7 }              days = nights + 1
 #
-# `optional: true` items are shown as suggestions you can tap to add, rather than on the list itself.
+# `optional: true`  shown under "Maybe bring…" to tap and add, rather than on the list itself.
 
 # ---------------------------------------------------------------------------
 # Categories (display order)
@@ -30,13 +34,19 @@ categories:
   - { id: tech,         name: Tech & charging,        icon: "🔌" }
   - { id: clothes,      name: Clothes,                icon: "👕" }
   - { id: outerwear,    name: Outerwear & weather,    icon: "🧥" }
+  - { id: smart,        name: Wedding & smart,        icon: "💍" }
   - { id: sportswear,   name: Sportswear,             icon: "🏃" }
   - { id: footwear,     name: Shoes,                  icon: "👟" }
   - { id: wash-bag,     name: Wash bag,               icon: "🪥" }
   - { id: shower-hair,  name: Shower & hair,          icon: "🚿" }
   - { id: sun-skin,     name: Sun & skin,             icon: "🧴" }
   - { id: surf-kit,     name: Surf kit,               icon: "🏄" }
+  - { id: swim-kit,     name: Swim kit,               icon: "🏊" }
   - { id: water,        name: Beach & water,          icon: "🌊" }
+  - { id: bike-kit,     name: Bike kit,               icon: "🚲" }
+  - { id: ski-kit,      name: Ski kit,                icon: "⛷️" }
+  - { id: padel-kit,    name: Padel kit,              icon: "🎾" }
+  - { id: hike-kit,     name: Hiking kit,             icon: "🥾" }
   - { id: bedding,      name: Sleeping & bedding,     icon: "🛏️" }
   - { id: cooking-kit,  name: Cooking kit,            icon: "🍳" }
   - { id: food,         name: Food & drink,           icon: "🥣" }
@@ -58,14 +68,16 @@ tags:
   weekend:      { implies: [overnight] }
   overnight:    { label: Overnight }
 
-  # Seasons -> conditions. Items care about conditions, not seasons, so
-  # tweaking what "spring" means is a one-line change.
+  # Weather. Pick the season(s) the weather will feel like, not the calendar,
+  # and pick several for mixed trips (e.g. summer + winter for Mexico & Canada).
+  # Items care about conditions, not seasons, so changing what "spring" means
+  # is a one-line edit.
   winter: { implies: [cold, cold-water] }
   spring: { implies: [changeable, cold-water] }   # UK sea is coldest Mar–Apr
   summer: { implies: [warm, sunny] }
   autumn: { implies: [changeable] }
   cold:       { label: Cold weather }
-  cold-water: { label: Cold sea }
+  cold-water: { label: Cold water }
   changeable: { label: Changeable weather }
   warm:       { label: Warm weather }
   sunny:      { label: Sunny }
@@ -74,11 +86,15 @@ tags:
   surfing:             { implies: [water-sport] }
   open-water-swimming: { implies: [water-sport] }
   water-sport:         { label: Water sports }
+  parkrun:             { implies: [running] }
+  running:             { label: Running }
+  skiing:              { implies: [cold, sunny] }   # cold on the slopes even if it's summer at home
 
-  # Accommodation -> what you need to bring
+  # Accommodation -> what you need to bring (several can be picked)
   campervan:     { implies: [camp-kitchen, own-bedding, sleeping-out] }
   tent:          { implies: [camp-kitchen, own-bedding, sleeping-out] }
-  rental:        { implies: [self-catering] }
+  airbnb:        { implies: [self-catering] }
+  cottage:       { implies: [self-catering] }
   camp-kitchen:  { label: Camp kitchen, implies: [self-catering] }
   self-catering: { label: Self-catering }
   own-bedding:   { label: Bringing bedding }
@@ -89,6 +105,15 @@ tags:
 # and the app also skips any question whose answer couldn't change the list)
 # ---------------------------------------------------------------------------
 questions:
+  - id: people
+    prompt: Who's coming?
+    type: multi
+    people: true          # these tags are people; `each: true` items are packed per person
+    default: [howard, charlotte]
+    options:
+      - { tag: howard,    label: Howard }
+      - { tag: charlotte, label: Charlotte }
+
   - id: duration
     prompt: How long?
     type: single
@@ -103,8 +128,9 @@ questions:
       - { tag: month,        label: Month,        nights: 30 }
 
   - id: season
-    prompt: Time of year?
-    type: single
+    prompt: What will the weather feel like?
+    hint: Pick one or more
+    type: multi
     default: season-from-date
     options:
       - { tag: spring, label: Spring }
@@ -119,18 +145,25 @@ questions:
     options:
       - { tag: surfing,             label: Surfing }
       - { tag: open-water-swimming, label: Open water swimming }
-      - { tag: running,             label: Running }
-      - { tag: hiking,              label: Walking / hiking }
       - { tag: beach,               label: Beach day }
+      - { tag: running,             label: Running }
+      - { tag: parkrun,             label: parkrun }
+      - { tag: cycling,             label: Cycling }
+      - { tag: hiking,              label: Hiking }
+      - { tag: padel,               label: Padel }
+      - { tag: skiing,              label: Skiing }
+      - { tag: wedding,             label: Wedding }
 
   - id: accommodation
     prompt: Staying where?
-    type: single
+    hint: Pick all that apply
+    type: multi
     askIf: overnight
     options:
       - { tag: campervan, label: Campervan }
       - { tag: tent,      label: Tent }
-      - { tag: rental,    label: Airbnb / cottage }
+      - { tag: airbnb,    label: Airbnb }
+      - { tag: cottage,   label: Cottage / holiday let }
       - { tag: hotel,     label: Hotel / B&B }
       - { tag: friends,   label: Friends / family }
 
@@ -148,76 +181,94 @@ questions:
 # ---------------------------------------------------------------------------
 items:
   # --- Essentials & documents ---
-  - { name: Water bottle, category: essentials }
-  - { name: First aid kit, category: essentials, when: water-sport | hiking | sleeping-out }
-  - { name: Passport, category: essentials, when: abroad }               # added: not on original list
-  - { name: Head torch, category: essentials, when: sleeping-out }       # added: not on original list
+  - { name: Water bottle, category: essentials, each: true }
+  - { name: First aid kit, category: essentials, when: water-sport | hiking | cycling | skiing | sleeping-out }
+  - { name: Passport, category: essentials, when: abroad, each: true }
+  - { name: Head torch, category: essentials, when: sleeping-out, each: true }
 
   # --- Tech & charging ---
-  - { name: Phone charger, category: tech, when: overnight }
+  - { name: Phone charger, category: tech, when: overnight, each: true }
   - { name: Portable charging pack, category: tech }
-  - { name: Travel adaptor, category: tech, when: abroad }
+  - { name: Travel adaptor, category: tech, when: abroad, qty: 2 }
 
   # --- Clothes ---
   - name: Pants / boxers
     category: clothes
     when: overnight
+    each: true
     qty: { base: 1, perNight: 1, max: 8 }
   - name: Socks
     category: clothes
     when: overnight
+    each: true
     qty: { base: 2, perNight: 1, max: 10 }
     note: More than you think
   - name: Bras
     category: clothes
     when: overnight
+    each: true
     qty: { base: 1, perNight: 0.34, max: 4 }
   - name: T-shirts
     category: clothes
     when: overnight
+    each: true
     qty: { perDay: 1, max: 7 }
   - name: Trousers
     category: clothes
     when: overnight
+    each: true
     qty: { base: 1, perNight: 0.25, max: 3 }
-  - { name: Joggers, category: clothes, when: overnight }
+  - { name: Joggers, category: clothes, when: overnight, each: true }
   - name: Jumpers
     category: clothes
     when: overnight | cold
+    each: true
     qty: { base: 1, perNight: 0.2, max: 3 }
-  - { name: PJs, category: clothes, when: overnight }
-  - { name: Jewellery, category: clothes, when: overnight }
+  - { name: PJs, category: clothes, when: overnight, each: true }
+  - { name: Jewellery, category: clothes, when: overnight, each: true }
   - { name: Laundry bag, category: clothes, when: overnight }
 
   # --- Outerwear & weather ---
-  - { name: Warm coat, category: outerwear, when: cold }
-  - { name: Waterproof coat, category: outerwear, when: changeable | cold | hiking | sleeping-out }
-  - { name: Woolly hat, category: outerwear, when: cold }
-  - { name: Gloves, category: outerwear, when: cold }
-  - { name: Sun hat / cap, category: outerwear, when: sunny | beach }
-  - { name: Sunglasses, category: outerwear, when: sunny | beach | water-sport }
+  - { name: Warm coat, category: outerwear, when: cold, each: true }
+  - { name: Waterproof coat, category: outerwear, when: changeable | cold | hiking | sleeping-out, each: true }
+  - { name: Woolly hat, category: outerwear, when: cold, each: true }
+  - { name: Gloves, category: outerwear, when: cold, each: true }
+  - { name: Sun hat / cap, category: outerwear, when: sunny | beach, each: true }
+  - { name: Sunglasses, category: outerwear, when: sunny | beach | water-sport | cycling, each: true }
+
+  # --- Wedding & smart ---
+  - { name: Wedding outfit, category: smart, when: wedding, each: true }
+  - { name: Smart shoes, category: smart, when: wedding, each: true }
+  - { name: Accessories (tie / bag / jewellery), category: smart, when: wedding, each: true }
+  - { name: Card & gift, category: smart, when: wedding }
+  - { name: Travel steamer / iron, category: smart, when: wedding & overnight, optional: true }
 
   # --- Sportswear ---
   - name: Running kit
     category: sportswear
     when: running
+    each: true
     qty: { base: 1, perNight: 0.5, max: 4 }
     note: Shorts / leggings, tops, sports bras
+  - { name: parkrun barcode, category: sportswear, when: parkrun, each: true, note: Printed or in the app }
+  - { name: Sports kit, category: sportswear, when: padel, each: true, note: "Shorts / skirt, top, sports socks" }
 
   # --- Shoes ---
-  - { name: Running trainers, category: footwear, when: running }
-  - { name: Walking boots, category: footwear, when: hiking }
-  - { name: Casual shoes, category: footwear, when: overnight }
-  - { name: Flip-flops, category: footwear, when: warm | beach | sleeping-out }
+  - { name: Running trainers, category: footwear, when: running, each: true }
+  - { name: Walking boots, category: footwear, when: hiking, each: true }
+  - { name: Padel shoes, category: footwear, when: padel, each: true }
+  - { name: Casual shoes, category: footwear, when: overnight, each: true }
+  - { name: Flip-flops, category: footwear, when: warm | beach | sleeping-out, each: true }
+  - { name: Snow boots, category: footwear, when: skiing, each: true }
 
   # --- Wash bag ---
-  - { name: Toothbrush, category: wash-bag, when: overnight }
+  - { name: Toothbrush, category: wash-bag, when: overnight, each: true }
   - { name: Toothpaste, category: wash-bag, when: overnight }
   - { name: Mouthwash, category: wash-bag, when: overnight }
-  - { name: Deodorant, category: wash-bag, when: overnight | running | water-sport }
-  - { name: Razor, category: wash-bag, when: overnight, note: Smooth and creamy like peanut butter }
+  - { name: Deodorant, category: wash-bag, when: overnight | running | padel | cycling | water-sport, each: true }
+  - { name: Razor, category: wash-bag, when: overnight, each: true, note: Smooth and creamy like peanut butter }
   - { name: Period products, category: wash-bag, when: overnight, note: Check dates }
-  - { name: Perfume, category: wash-bag, when: overnight }
+  - { name: Perfume, category: wash-bag, when: overnight, each: true }
 
   # --- Shower & hair ---
   - { name: Shower gel, category: shower-hair, when: overnight }
@@ -229,33 +280,76 @@ items:
   # --- Sun & skin ---
   - { name: Sun cream, category: sun-skin, when: sunny | beach | water-sport }
   - { name: After sun, category: sun-skin, when: sunny | beach }
-  - { name: Lip balm, category: sun-skin, when: sunny | cold | water-sport }
+  - { name: Lip balm, category: sun-skin, when: sunny | cold | water-sport, each: true }
 
   # --- Surf kit ---
-  - { name: Wetsuit, category: surf-kit, when: surfing }
-  - { name: Wetsuit hood, category: surf-kit, when: surfing & cold-water }
-  - { name: Wetsuit gloves, category: surf-kit, when: surfing & cold-water }
-  - { name: Wetsuit boots, category: surf-kit, when: surfing & cold-water }
-  - { name: Surfboards, category: surf-kit, when: surfing }
-  - { name: Leashes, category: surf-kit, when: surfing }
+  - { name: Surf wetsuit, category: surf-kit, when: surfing, each: true }
+  - { name: Wetsuit hood, category: surf-kit, when: surfing & cold-water, each: true }
+  - { name: Wetsuit gloves, category: surf-kit, when: surfing & cold-water, each: true }
+  - { name: Wetsuit boots, category: surf-kit, when: surfing & cold-water, each: true }
+  - { name: Surfboard, category: surf-kit, when: surfing, each: true }
+  - { name: Leash, category: surf-kit, when: surfing, each: true }
   - { name: Fins & fin key, category: surf-kit, when: surfing }
   - { name: Wax, category: surf-kit, when: surfing }
   - { name: Roof straps, category: surf-kit, when: surfing }
   - { name: Ding repair, category: surf-kit, when: surfing & overnight }
-  - { name: Wetsuit wash, category: surf-kit, when: surfing }
+  - { name: Wetsuit wash, category: surf-kit, when: surfing | open-water-swimming }
+
+  # --- Swim kit (open water) ---
+  - { name: Swim wetsuit, category: swim-kit, when: open-water-swimming, each: true }
+  - { name: Goggles, category: swim-kit, when: open-water-swimming, each: true }
+  - { name: Bright swim hat, category: swim-kit, when: open-water-swimming, each: true }
+  - { name: Tow float, category: swim-kit, when: open-water-swimming, each: true }
+  - { name: Neoprene swim socks & gloves, category: swim-kit, when: open-water-swimming & cold-water, each: true }
 
   # --- Beach & water (shared by surfing, swimming and beach days) ---
-  - { name: Swimsuit / trunks, category: water, when: water-sport | beach }
-  - { name: Changing towel, category: water, when: water-sport }
-  - { name: Beach towel, category: water, when: beach | (water-sport & warm) }
+  - { name: Swimsuit / trunks, category: water, when: water-sport | beach, each: true }
+  - { name: Changing towel, category: water, when: water-sport, each: true }
+  - { name: Beach towel, category: water, when: beach | (water-sport & warm), each: true }
   - { name: Dry bag, category: water, when: water-sport }
   - { name: Car key lock box, category: water, when: water-sport }
 
+  # --- Bike kit ---
+  - { name: Bike, category: bike-kit, when: cycling, each: true }
+  - { name: Helmet, category: bike-kit, when: cycling, each: true }
+  - { name: Cycling kit, category: bike-kit, when: cycling, each: true, note: "Padded shorts, jersey" }
+  - { name: Bike lights, category: bike-kit, when: cycling, each: true }
+  - { name: Bike lock, category: bike-kit, when: cycling }
+  - { name: "Pump, spare tube & multi-tool", category: bike-kit, when: cycling }
+  - { name: Bike rack, category: bike-kit, when: cycling }
+
+  # --- Ski kit ---
+  - { name: Ski jacket, category: ski-kit, when: skiing, each: true }
+  - { name: Salopettes, category: ski-kit, when: skiing, each: true }
+  - { name: Thermals / base layers, category: ski-kit, when: skiing, each: true, qty: 2 }
+  - name: Ski socks
+    category: ski-kit
+    when: skiing
+    each: true
+    qty: { base: 1, perNight: 0.5, max: 4 }
+  - { name: Ski gloves, category: ski-kit, when: skiing, each: true }
+  - { name: Ski goggles, category: ski-kit, when: skiing, each: true }
+  - { name: Ski helmet, category: ski-kit, when: skiing, each: true, note: Unless hiring }
+  - { name: Neck warmer / buff, category: ski-kit, when: skiing, each: true }
+  - { name: Skis / board & boots, category: ski-kit, when: skiing, each: true, note: Unless hiring }
+  - { name: Lift pass / insurance details, category: ski-kit, when: skiing }
+
+  # --- Padel kit ---
+  - { name: Padel racket, category: padel-kit, when: padel, each: true }
+  - { name: Padel balls, category: padel-kit, when: padel }
+
+  # --- Hiking kit ---
+  - { name: Day rucksack, category: hike-kit, when: hiking, each: true }
+  - { name: Waterproof trousers, category: hike-kit, when: hiking & (changeable | cold), each: true }
+  - { name: Map / offline maps, category: hike-kit, when: hiking }
+  - { name: Snacks, category: hike-kit, when: hiking | cycling }
+  - { name: Walking poles, category: hike-kit, when: hiking, optional: true }
+
   # --- Sleeping & bedding ---
-  - { name: Pillows, category: bedding, when: own-bedding }
-  - { name: Sleeping bag, category: bedding, when: own-bedding }
-  - { name: Sleeping mat, category: bedding, when: own-bedding }
-  - { name: Hot water bottle, category: bedding, when: cold & overnight }
+  - { name: Pillow, category: bedding, when: own-bedding, each: true }
+  - { name: Sleeping bag, category: bedding, when: own-bedding, each: true }
+  - { name: Sleeping mat, category: bedding, when: own-bedding, each: true }
+  - { name: Hot water bottle, category: bedding, when: cold & overnight, each: true }
 
   # --- Cooking kit ---
   - { name: Camping stove, category: cooking-kit, when: camp-kitchen }
@@ -277,7 +371,7 @@ items:
   - { name: Food from the fridge, category: food, when: self-catering, note: Anything that would go off while you're away }
 
   # --- Fun & downtime (suggestions, tap to add) ---
-  - { name: Book, category: downtime, when: overnight, optional: true }
+  - { name: Book, category: downtime, when: overnight, optional: true, each: true }
   - { name: Embroidery / crochet, category: downtime, when: overnight, optional: true }
   - { name: Laptop & charger, category: downtime, when: overnight, optional: true, note: Netflix in bed }
   - { name: Speaker, category: downtime, optional: true }
@@ -294,3 +388,18 @@ tasks:
   - { name: Lock all the doors, note: Balcony too }
   - { name: Lock the garage }
   - { name: Turn all the lights off }
+
+# ---------------------------------------------------------------------------
+# Presets: trips you do often. Tap one on the Trip screen to fill in the answers.
+# (You can also save presets from the app; those stay on that phone.)
+# ---------------------------------------------------------------------------
+presets:
+  - name: Surf weekend in the van
+    answers:
+      duration: [weekend]
+      activities: [surfing]
+      accommodation: [campervan]
+  - name: parkrun day trip
+    answers:
+      duration: [day-trip]
+      activities: [parkrun]

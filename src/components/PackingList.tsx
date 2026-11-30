@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { TASK_CATEGORY, type Config } from '../engine/config';
 import { tagLabel, type ListEntry, type TripResult } from '../engine/engine';
-import type { TripState } from '../storage';
+import { loadView, saveView, type TripState } from '../storage';
 
 interface Props {
   config: Config;
@@ -18,6 +18,8 @@ interface Row {
   qty?: number;
   note?: string;
   reasons: string[];
+  /** People this personal item is for (undefined = shared). */
+  people?: string[];
   removable: 'remove' | 'unadd' | 'delete';
 }
 
@@ -28,37 +30,66 @@ const toRow = (e: ListEntry, removable: Row['removable']): Row => ({
   qty: e.qty,
   note: e.item.note,
   reasons: e.reasons,
+  people: e.people,
   removable,
 });
+
+/** Tick key: shared items are ticked once, personal items once per person. */
+const key = (id: string, person?: string) => (person ? `${id}@${person}` : id);
 
 export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props) {
   const [showWhy, setShowWhy] = useState(false);
   const [hidePacked, setHidePacked] = useState(false);
+  const [view, setViewState] = useState<string>(() => loadView() ?? 'all');
   const [newName, setNewName] = useState('');
   const [newCat, setNewCat] = useState(config.categories[0]?.id ?? '');
+
+  const personName = (tag: string) => config.people.find((p) => p.tag === tag)?.name ?? tagLabel(config, tag);
+  const multiPeople = result.travellers.length > 1;
+  const activeView = view !== 'all' && result.travellers.includes(view) ? view : 'all';
+  const setView = (v: string) => {
+    setViewState(v);
+    saveView(v);
+  };
 
   const removed = new Set(trip.removed);
   const checked = new Set(trip.checked);
   const added = new Set(trip.added);
 
-  const rows: Row[] = [
+  const allRows: Row[] = [
     ...result.items.filter((e) => !removed.has(e.item.id)).map((e) => toRow(e, 'remove')),
     ...result.optional.filter((e) => added.has(e.item.id)).map((e) => toRow(e, 'unadd')),
     ...trip.custom.map((c) => ({ ...c, reasons: ['Added for this trip'], removable: 'delete' as const })),
-    ...result.tasks.map((e) => toRow(e, 'remove')).filter((r) => !removed.has(r.id)),
+    ...result.tasks.filter((e) => !removed.has(e.item.id)).map((e) => toRow(e, 'remove')),
   ];
+
+  // In a single person's view, show only their personal items plus shared ones.
+  const rows = allRows
+    .map((r) => (r.people && activeView !== 'all' ? { ...r, people: r.people.filter((p) => p === activeView) } : r))
+    .filter((r) => !r.people || r.people.length > 0);
+
+  const keysFor = (r: Row) => (r.people ? r.people.map((p) => key(r.id, p)) : [key(r.id)]);
+  const isDone = (r: Row) => keysFor(r).every((k) => checked.has(k));
+
+  const packable = rows.filter((r) => r.category !== TASK_CATEGORY);
+  const totalTicks = packable.reduce((n, r) => n + keysFor(r).length, 0);
+  const doneTicks = packable.reduce((n, r) => n + keysFor(r).filter((k) => checked.has(k)).length, 0);
+
   const suggestions = result.optional.filter((e) => !added.has(e.item.id));
   const removedEntries = [...result.items, ...result.tasks].filter((e) => removed.has(e.item.id));
 
-  const packable = rows.filter((r) => r.category !== TASK_CATEGORY);
-  const done = packable.filter((r) => checked.has(r.id)).length;
+  const toggleIn = (field: 'checked' | 'added' | 'removed', id: string) =>
+    setTrip((t) => ({ ...t, [field]: t[field].includes(id) ? t[field].filter((x) => x !== id) : [...t[field], id] }));
 
-  const toggleList = (key: 'checked' | 'added' | 'removed', id: string) =>
-    setTrip((t) => ({ ...t, [key]: t[key].includes(id) ? t[key].filter((x) => x !== id) : [...t[key], id] }));
+  const toggleRow = (r: Row) => {
+    const keys = keysFor(r);
+    const done = keys.every((k) => checked.has(k));
+    setTrip((t) => ({ ...t, checked: done ? t.checked.filter((k) => !keys.includes(k)) : [...new Set([...t.checked, ...keys])] }));
+  };
 
   const removeRow = (r: Row) => {
-    if (r.removable === 'remove') toggleList('removed', r.id);
-    else if (r.removable === 'unadd') toggleList('added', r.id);
+    if (r.removable === 'remove') toggleIn('removed', r.id);
+    else if (r.removable === 'unadd') toggleIn('added', r.id);
     else setTrip((t) => ({ ...t, custom: t.custom.filter((c) => c.id !== r.id) }));
   };
 
@@ -70,7 +101,8 @@ export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props
   };
 
   const summary = result.visibleQuestions
-    .flatMap((q) => (trip.answers[q.id] ?? []).map((t) => q.options.find((o) => o.tag === t)?.label ?? tagLabel(config, t)))
+    .filter((q) => !q.people)
+    .flatMap((q) => (trip.answers[q.id] ?? []).filter((t) => q.options.some((o) => o.tag === t)).map((t) => q.options.find((o) => o.tag === t)!.label))
     .join(' · ');
 
   return (
@@ -79,12 +111,21 @@ export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props
         <button className="summary" onClick={onEditTrip} title="Change trip">
           {summary || 'Set up your trip'} <span aria-hidden>✎</span>
         </button>
-        <div className="progress" aria-label={`${done} of ${packable.length} packed`}>
-          <div className="bar" style={{ width: packable.length ? `${(100 * done) / packable.length}%` : 0 }} />
+        {multiPeople && (
+          <div className="segmented" role="group" aria-label="Whose list">
+            {['all', ...result.travellers].map((v) => (
+              <button key={v} className={activeView === v ? 'seg on' : 'seg'} aria-pressed={activeView === v} onClick={() => setView(v)}>
+                {v === 'all' ? 'Everyone' : personName(v)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="progress" aria-label={`${doneTicks} of ${totalTicks} packed`}>
+          <div className="bar" style={{ width: totalTicks ? `${(100 * doneTicks) / totalTicks}%` : 0 }} />
         </div>
         <div className="toggles">
           <span>
-            {done}/{packable.length} packed
+            {doneTicks}/{totalTicks} packed
           </span>
           <label>
             <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} /> Why?
@@ -97,9 +138,9 @@ export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props
 
       {config.categories.map((cat) => {
         const catRows = rows.filter((r) => r.category === cat.id);
-        const visible = hidePacked ? catRows.filter((r) => !checked.has(r.id)) : catRows;
         if (!catRows.length) return null;
-        const catDone = catRows.filter((r) => checked.has(r.id)).length;
+        const visible = hidePacked ? catRows.filter((r) => !isDone(r)) : catRows;
+        const catDone = catRows.filter(isDone).length;
         return (
           <div key={cat.id} className={cat.id === TASK_CATEGORY ? 'category tasks' : 'category'}>
             <h2>
@@ -115,22 +156,45 @@ export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props
               <p className="all-done">All packed ✓</p>
             ) : (
               <ul>
-                {visible.map((r) => (
-                  <li key={r.id} className={checked.has(r.id) ? 'row done' : 'row'}>
-                    <label>
-                      <input type="checkbox" checked={checked.has(r.id)} onChange={() => toggleList('checked', r.id)} />
-                      <span className="name">
-                        {r.name}
-                        {r.qty !== undefined && r.qty > 0 && <span className="qty">×{r.qty}</span>}
-                        {r.note && <span className="note">{r.note}</span>}
-                        {showWhy && r.reasons.length > 0 && <span className="why">← {r.reasons.join(' + ')}</span>}
-                      </span>
-                    </label>
-                    <button className="x" aria-label={`Remove ${r.name}`} onClick={() => removeRow(r)}>
-                      ×
-                    </button>
-                  </li>
-                ))}
+                {visible.map((r) => {
+                  const perPersonTicks = r.people && r.people.length > 1;
+                  const each = r.people && multiPeople && activeView === 'all';
+                  return (
+                    <li key={r.id} className={isDone(r) ? 'row done' : 'row'}>
+                      <label>
+                        <input type="checkbox" checked={isDone(r)} onChange={() => toggleRow(r)} />
+                        <span className="name">
+                          <span className="item-name">{r.name}</span>
+                          {r.qty !== undefined && r.qty > 0 && (
+                            <span className="qty">
+                              ×{r.qty}
+                              {perPersonTicks ? ' each' : ''}
+                            </span>
+                          )}
+                          {each && !perPersonTicks && <span className="who">{personName(r.people![0])}</span>}
+                          {r.note && <span className="note">{r.note}</span>}
+                          {showWhy && r.reasons.length > 0 && <span className="why">← {r.reasons.join(' + ')}</span>}
+                        </span>
+                      </label>
+                      {perPersonTicks && (
+                        <div className="people-ticks">
+                          {r.people!.map((p) => {
+                            const on = checked.has(key(r.id, p));
+                            return (
+                              <button key={p} className={on ? 'tick on' : 'tick'} aria-pressed={on} onClick={() => toggleIn('checked', key(r.id, p))}>
+                                {on ? '✓ ' : ''}
+                                {personName(p)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <button className="x" aria-label={`Remove ${r.name}`} onClick={() => removeRow(r)}>
+                        ×
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -142,7 +206,7 @@ export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props
           <h2>Maybe bring…</h2>
           <div className="chips">
             {suggestions.map((e) => (
-              <button key={e.item.id} className="chip" onClick={() => toggleList('added', e.item.id)} title={e.item.note}>
+              <button key={e.item.id} className="chip" onClick={() => toggleIn('added', e.item.id)} title={e.item.note}>
                 + {e.item.name}
               </button>
             ))}
@@ -173,7 +237,7 @@ export function PackingList({ config, result, trip, setTrip, onEditTrip }: Props
           <summary>Removed from this trip ({removedEntries.length})</summary>
           <div className="chips">
             {removedEntries.map((e) => (
-              <button key={e.item.id} className="chip" onClick={() => toggleList('removed', e.item.id)}>
+              <button key={e.item.id} className="chip" onClick={() => toggleIn('removed', e.item.id)}>
                 ↺ {e.item.name}
               </button>
             ))}

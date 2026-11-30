@@ -38,6 +38,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>(() => (loadTrip() ? 'list' : 'trip'));
 
   useEffect(() => saveTrip(trip), [trip]);
+  useEffect(() => window.scrollTo(0, 0), [tab]);
 
   const result = useMemo(() => buildTrip(config, trip.answers), [config, trip.answers]);
 
@@ -52,7 +53,6 @@ export function App() {
     }
   };
 
-  const packedCount = result.items.filter((e) => trip.checked.includes(e.item.id)).length;
 
   return (
     <div className="app">
@@ -61,7 +61,7 @@ export function App() {
         <nav className="tabs" role="tablist">
           {(['trip', 'list', 'config'] as Tab[]).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
-              {t === 'trip' ? 'Trip' : t === 'list' ? `List${result.items.length ? ` ${packedCount}/${result.items.length}` : ''}` : 'Config'}
+              {t === 'trip' ? 'Trip' : t === 'list' ? 'List' : 'Config'}
             </button>
           ))}
         </nav>
@@ -70,11 +70,16 @@ export function App() {
       <main>
         {tab === 'trip' && (
           <TripQuestions
+            config={config}
             result={result}
-            answers={trip.answers}
+            trip={trip}
             onChange={(answers) => setTrip((t) => ({ ...t, answers }))}
-            onDone={() => setTab('list')}
+            onReplace={(t) => {
+              setTrip(t);
+              setTab('list');
+            }}
             onNewTrip={() => setTrip(freshTrip(config))}
+            onDone={() => setTab('list')}
           />
         )}
         {tab === 'list' && <PackingList config={config} result={result} trip={trip} setTrip={setTrip} onEditTrip={() => setTab('trip')} />}
